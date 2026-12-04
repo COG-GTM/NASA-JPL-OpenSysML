@@ -187,8 +187,9 @@ $ … /ParseSources -d '{"documents":[{"name":"a.sysml","content":"package A { a
 A client that re-parses one model after each edit (an editor, a build that recompiles) sends the
 same documents by name with some contents changed. From the second parse of a document set, the
 service answers from an incremental workspace it keeps for that set
-(`internal/frontend/grpc/lineage.go`): it re-parses only the documents whose content changed, and
-re-analyzes only those and the documents whose analysis read them. Nothing in the request or the
+(`internal/frontend/grpc/lineage.go`): when one document's content changed, it re-parses only that
+document and re-analyzes only it and the documents whose analysis read it; when several changed, it
+builds the workspace again over all of them. Nothing in the request or the
 answer changes. The model, its hash, its diagnostics and every later call on it are what a first
 parse of the same documents gives; only the time differs. A set is keyed by its documents' names
 and languages and the conformance mode, and the service keeps the four most recently used.
@@ -203,8 +204,8 @@ for the base: a client that keeps each document's conversion re-converts only th
 A request without `base_model_hash` gets no `affected`. The list errs towards naming too
 many. Every document is named when the service holds no base of that hash, when the base was
 answered fresh rather than from the set's workspace (the first parse of a set, a document that
-did not parse clean), when the request changed more than one document of the set (the set's
-workspace is then built again over all of them), when the base is another document set's, or when a document of either
+did not parse clean), when the base and the answer come from different builds of the set's
+workspace (a request that changes more than one document builds it again), when the base is another document set's, or when a document of either
 model names `ProjectRef`: how many identity scopes a model declares decides whether its ids are
 qualified, which can change every document's conversion without changing its analysis. A
 document is named whenever the workspace analyzed it again, which can be for a name it read being
