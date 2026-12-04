@@ -203,7 +203,8 @@ for the base: a client that keeps each document's conversion re-converts only th
 A request without `base_model_hash` gets no `affected`. The list errs towards naming too
 many. Every document is named when the service holds no base of that hash, when the base was
 answered fresh rather than from the set's workspace (the first parse of a set, a document that
-did not parse clean), when the base is another document set's, or when a document of either
+did not parse clean), when the request changed more than one document of the set (the set's
+workspace is then built again over all of them), when the base is another document set's, or when a document of either
 model names `ProjectRef`: how many identity scopes a model declares decides whether its ids are
 qualified, which can change every document's conversion without changing its analysis. A
 document is named whenever the workspace analyzed it again, which can be for a name it read being
