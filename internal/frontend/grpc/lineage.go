@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/Open-MBEE/OpenSysML/internal/semantic/identity"
 	"github.com/Open-MBEE/OpenSysML/internal/syntax/diag"
@@ -39,6 +40,7 @@ type lineage struct {
 	fresh    bool
 	standIns map[string]string
 	ws       *model.Workspace  // nil until the document set is parsed a second time
+	build    uint64            // which build of ws, numbered by workspaceBuilds
 	library  libs.Source       // the files the workspace's library was built from
 	held     map[string]string // document name to the content the workspace holds
 	versions int               // the version the next update is given
@@ -46,6 +48,10 @@ type lineage struct {
 
 // lineages holds the most recently used lineages, a few at most: a lineage
 // holds a workspace's trees and caches, and a service serves few clients.
+// workspaceBuilds numbers every lineage workspace built, so a cached model
+// names the build it was answered from without keeping that workspace alive.
+var workspaceBuilds atomic.Uint64
+
 type lineages struct {
 	mu    sync.Mutex
 	limit int
@@ -150,6 +156,7 @@ func (s *Service) parseFromLineage(inputs []sourceInput, mode diag.ConformanceMo
 		// Seen again, or several documents changed: the workspace is built over every document now.
 		idx, library := s.libIndexes.get()
 		l.ws = model.NewWorkspaceWithIndex(idx, model.WithConformanceMode(mode), model.WithLibrarySource(library))
+		l.build = workspaceBuilds.Add(1)
 		l.library = library
 		batch := make([]model.Input, len(inputs))
 		for i, input := range inputs {
@@ -222,7 +229,7 @@ func (s *Service) parseFromLineage(inputs []sourceInput, mode diag.ConformanceMo
 	}
 	return &CachedModel{
 		Documents: documents, Index: detached.Index(), Library: l.library, Mode: mode,
-		analysis: &analysisSnapshot{workspace: l.ws, stamps: stamps, scoped: declaresIdentityScope(inputs)},
+		analysis: &analysisSnapshot{build: l.build, stamps: stamps, scoped: declaresIdentityScope(inputs)},
 	}, true
 }
 
@@ -238,9 +245,9 @@ func (s *Service) parseFromLineage(inputs []sourceInput, mode diag.ConformanceMo
 // declare (identity.ProjectRefFQN), so an edit to one can change what every
 // document converts to without changing its analysis.
 type analysisSnapshot struct {
-	workspace *model.Workspace
-	stamps    map[string]uint64
-	scoped    bool
+	build  uint64
+	stamps map[string]uint64
+	scoped bool
 }
 
 // declaresIdentityScope reports whether a document may declare an identity
@@ -273,7 +280,7 @@ func affectedDocuments(base, model *CachedModel) []string {
 	for i, doc := range model.Documents {
 		names[i] = doc.Source.Name()
 	}
-	if base == nil || base.analysis == nil || model.analysis == nil || base.analysis.workspace != model.analysis.workspace ||
+	if base == nil || base.analysis == nil || model.analysis == nil || base.analysis.build != model.analysis.build ||
 		base.analysis.scoped || model.analysis.scoped {
 		return names
 	}
