@@ -230,3 +230,42 @@ func TestALibraryVersionSetRegainsItsLineage(t *testing.T) {
 		t.Errorf("once the library version changed, the set was not answered from a workspace again: %+v", l)
 	}
 }
+
+// A name deleted in the same request that edits another document's file-level
+// import is gone for the unchanged document that imported it, as a fresh parse says.
+func TestParseSourcesFromALineageDropsANameDeletedWithAnImportEdit(t *testing.T) {
+	lib := "package Lib {\n\tpart def Engine;\n\tpart def Wheel;\n}\n"
+	trimmed := "package Lib {\n\tpart def Wheel;\n}\n"
+	a := "import Lib::*;\npart def A { part e : Engine; }\n"
+	c := "import Lib::*;\npart def C { part e : Engine; }\n"
+	steps := [][]string{
+		{"lib.sysml", lib, "a.sysml", a, "c.sysml", c},
+		{"lib.sysml", lib, "a.sysml", a, "c.sysml", c},
+		{"lib.sysml", trimmed, "a.sysml", "import Lib::Wheel;\npart def A { part w : Wheel; }\n", "c.sysml", c},
+		{"lib.sysml", lib, "a.sysml", a, "c.sysml", c},
+		{"lib.sysml", trimmed, "a.sysml", "private import Lib::*;\npart def A { part w : Wheel; }\n", "c.sysml", c},
+	}
+	incremental := mustNewService(t, 10)
+	defer incremental.Close()
+	for step, named := range steps {
+		request := &pb.ParseSourcesRequest{Documents: inlineDocuments(named...)}
+		got, err := incremental.ParseSources(context.Background(), request)
+		if err != nil {
+			t.Fatalf("step %d: ParseSources: %v", step, err)
+		}
+		fresh := mustNewService(t, 10)
+		want, err := fresh.ParseSources(context.Background(), request)
+		fresh.Close()
+		if err != nil {
+			t.Fatalf("step %d: fresh ParseSources: %v", step, err)
+		}
+		if len(got.Diagnostics) != len(want.Diagnostics) {
+			t.Fatalf("step %d: %d diagnostics, fresh %d:\n%v\n%v", step, len(got.Diagnostics), len(want.Diagnostics), got.Diagnostics, want.Diagnostics)
+		}
+		for i := range got.Diagnostics {
+			if !proto.Equal(got.Diagnostics[i], want.Diagnostics[i]) {
+				t.Errorf("step %d: diagnostic %d is %v, fresh %v", step, i, got.Diagnostics[i], want.Diagnostics[i])
+			}
+		}
+	}
+}

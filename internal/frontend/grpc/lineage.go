@@ -117,6 +117,15 @@ func (s *Service) parseFromLineage(inputs []sourceInput, mode diag.ConformanceMo
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
+	// Several changed documents rebuild the workspace, expanding wildcard
+	// imports once over the set, where an update apiece expands once per document.
+	changed := 0
+	for _, input := range inputs {
+		if l.ws != nil && l.held[input.name] != input.content {
+			changed++
+		}
+	}
+
 	switch {
 	case l.fresh:
 		for _, input := range inputs {
@@ -137,8 +146,8 @@ func (s *Service) parseFromLineage(inputs []sourceInput, mode diag.ConformanceMo
 			l.held[input.name] = input.content
 		}
 		return nil, false
-	case l.ws == nil:
-		// Seen again: the workspace is built over every document now.
+	case l.ws == nil || changed > 1:
+		// Seen again, or several documents changed: the workspace is built over every document now.
 		idx, library := s.libIndexes.get()
 		l.ws = model.NewWorkspaceWithIndex(idx, model.WithConformanceMode(mode), model.WithLibrarySource(library))
 		l.library = library
@@ -149,18 +158,14 @@ func (s *Service) parseFromLineage(inputs []sourceInput, mode diag.ConformanceMo
 		}
 		l.ws.OpenAll(batch)
 	default:
-		// The changed documents go in as one batch, wildcard imports expanded
-		// once, where an update apiece would expand them once per document.
-		var changed []model.Input
 		for _, input := range inputs {
 			if l.held[input.name] == input.content {
 				continue
 			}
 			l.versions++
-			changed = append(changed, model.Input{Name: input.name, Content: []byte(input.content), Version: l.versions, Kind: input.kind})
+			l.ws.Update(input.name, []byte(input.content), l.versions)
 			l.held[input.name] = input.content
 		}
-		l.ws.OpenAll(changed)
 	}
 
 	// A document that versions a bundled library file is indexed by the
