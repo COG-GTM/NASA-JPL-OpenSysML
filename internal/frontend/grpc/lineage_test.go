@@ -23,6 +23,7 @@ var lineageSteps = [][]string{
 	{"lib.sysml", "package Lib {\n\tpart def Engine {\n", "top.sysml", sourcesTop},
 	{"lib.sysml", sourcesLibrary, "top.sysml", sourcesTop},
 	{"lib.sysml", sourcesLibrary + "// a comment\n", "top.sysml", sourcesTop},
+	{"lib.sysml", sourcesLibrary, "top.sysml", sourcesTop + "// a comment\n"}, // both change at once
 }
 
 // Incremental equals fresh: every step answered by the service that parsed the

@@ -149,14 +149,18 @@ func (s *Service) parseFromLineage(inputs []sourceInput, mode diag.ConformanceMo
 		}
 		l.ws.OpenAll(batch)
 	default:
+		// The changed documents go in as one batch, wildcard imports expanded
+		// once, where an update apiece would expand them once per document.
+		var changed []model.Input
 		for _, input := range inputs {
 			if l.held[input.name] == input.content {
 				continue
 			}
 			l.versions++
-			l.ws.Update(input.name, []byte(input.content), l.versions)
+			changed = append(changed, model.Input{Name: input.name, Content: []byte(input.content), Version: l.versions, Kind: input.kind})
 			l.held[input.name] = input.content
 		}
+		l.ws.OpenAll(changed)
 	}
 
 	// A document that versions a bundled library file is indexed by the
