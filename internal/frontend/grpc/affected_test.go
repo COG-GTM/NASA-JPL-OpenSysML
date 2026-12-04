@@ -224,3 +224,25 @@ func TestParseSourcesAffectedReachesASuggestionOnlyWhenTheSpellingsChange(t *tes
 		t.Errorf("a name the unresolved one could mean was added, yet its document is not affected: %v", got.Affected)
 	}
 }
+
+// A request that builds the workspace again numbers its stamps afresh, so a
+// document it did not change can carry the stamp it had in the base; it is
+// still named, because the base came from the build before.
+func TestParseSourcesAffectedNamesEveryDocumentAcrossBuilds(t *testing.T) {
+	srv := mustNewService(t, 32)
+	defer srv.Close()
+	parse := func(base string, documents []*pb.SourceDocument) *pb.ParseSourcesResponse {
+		t.Helper()
+		resp, err := srv.ParseSources(context.Background(), &pb.ParseSourcesRequest{Documents: documents, BaseModelHash: base})
+		if err != nil {
+			t.Fatalf("ParseSources: %v", err)
+		}
+		return resp
+	}
+	parse("", inlineDocuments("lib.sysml", affectedLibrary, "top.sysml", affectedTop, "other.sysml", affectedOther))
+	base := parse("", inlineDocuments("lib.sysml", affectedLibrary+"\n", "top.sysml", affectedTop, "other.sysml", affectedOther)).ModelHash
+	resp := parse(base, inlineDocuments("lib.sysml", affectedLibrary+"// a\n", "top.sysml", affectedTop+"// b\n", "other.sysml", affectedOther))
+	if !slices.Contains(resp.Affected, "other.sysml") {
+		t.Errorf("other.sysml is not affected after the workspace was built again: %v", resp.Affected)
+	}
+}
