@@ -241,6 +241,7 @@ func TestParseSourcesFromALineageDropsANameDeletedWithAnImportEdit(t *testing.T)
 	steps := [][]string{
 		{"lib.sysml", lib, "a.sysml", a, "c.sysml", c},
 		{"lib.sysml", lib, "a.sysml", a, "c.sysml", c},
+		{"lib.sysml", lib + "// a comment\n", "a.sysml", a, "c.sysml", c},
 		{"lib.sysml", trimmed, "a.sysml", "import Lib::Wheel;\npart def A { part w : Wheel; }\n", "c.sysml", c},
 		{"lib.sysml", lib, "a.sysml", a, "c.sysml", c},
 		{"lib.sysml", trimmed, "a.sysml", "private import Lib::*;\npart def A { part w : Wheel; }\n", "c.sysml", c},
