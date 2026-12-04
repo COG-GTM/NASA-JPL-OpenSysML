@@ -25,7 +25,7 @@ type affectedStep struct {
 
 // A client's edits, each parsed with the state before it as the base: a comment,
 // a rename the application uses and its undoing, a feature moved up to a
-// supertype, and an edit to a document nothing else reads.
+// supertype, an edit to a document nothing else reads, and two edits at once.
 var affectedSteps = []affectedStep{
 	{what: "the library gains a comment", lib: affectedLibrary + "// a comment\n", top: affectedTop, other: affectedOther,
 		affected: []string{"lib.sysml"}, unmoved: []string{"other.sysml"}},
@@ -37,6 +37,8 @@ var affectedSteps = []affectedStep{
 		affected: []string{"lib.sysml", "top.sysml"}, unmoved: []string{"other.sysml"}},
 	{what: "a document nothing reads changes", lib: "package Lib {\n\tpart def Prime {\n\t\tattribute power;\n\t}\n\tpart def Engine :> Prime;\n}\n", top: affectedTop, other: "package Other {\n\tpart def Wheel;\n\tpart def Tyre;\n}\n",
 		affected: []string{"other.sysml"}, unmoved: []string{"lib.sysml", "top.sysml"}},
+	{what: "two documents change at once, building the workspace again", lib: "package Lib {\n\tpart def Prime {\n\t\tattribute power;\n\t}\n\tpart def Engine :> Prime;\n}\n// again\n", top: affectedTop, other: "package Other {\n\tpart def Wheel;\n\tpart def Tyre;\n}\n// again\n",
+		affected: []string{"lib.sysml", "top.sysml", "other.sysml"}},
 }
 
 func (step affectedStep) documents() []*pb.SourceDocument {
@@ -220,5 +222,27 @@ func TestParseSourcesAffectedReachesASuggestionOnlyWhenTheSpellingsChange(t *tes
 	got := parse("package Other {\n\tpart def Wheel;\n\tpart def Enginee;\n}\n")
 	if !slices.Contains(got.Affected, "broken.sysml") {
 		t.Errorf("a name the unresolved one could mean was added, yet its document is not affected: %v", got.Affected)
+	}
+}
+
+// A request that builds the workspace again numbers its stamps afresh, so a
+// document it did not change can carry the stamp it had in the base; it is
+// still named, because the base came from the build before.
+func TestParseSourcesAffectedNamesEveryDocumentAcrossBuilds(t *testing.T) {
+	srv := mustNewService(t, 32)
+	defer srv.Close()
+	parse := func(base string, documents []*pb.SourceDocument) *pb.ParseSourcesResponse {
+		t.Helper()
+		resp, err := srv.ParseSources(context.Background(), &pb.ParseSourcesRequest{Documents: documents, BaseModelHash: base})
+		if err != nil {
+			t.Fatalf("ParseSources: %v", err)
+		}
+		return resp
+	}
+	parse("", inlineDocuments("lib.sysml", affectedLibrary, "top.sysml", affectedTop, "other.sysml", affectedOther))
+	base := parse("", inlineDocuments("lib.sysml", affectedLibrary+"\n", "top.sysml", affectedTop, "other.sysml", affectedOther)).ModelHash
+	resp := parse(base, inlineDocuments("lib.sysml", affectedLibrary+"// a\n", "top.sysml", affectedTop+"// b\n", "other.sysml", affectedOther))
+	if !slices.Contains(resp.Affected, "other.sysml") {
+		t.Errorf("other.sysml is not affected after the workspace was built again: %v", resp.Affected)
 	}
 }

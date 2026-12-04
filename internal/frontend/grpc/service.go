@@ -849,8 +849,8 @@ func (s *Service) parseModel(inputs []sourceInput, mode diag.ConformanceMode, in
 		return modelHash, cached
 	}
 
-	// A document set parsed before is answered from its lineage: only what
-	// changed is parsed and analyzed again (lineage.go).
+	// A document set parsed before is answered from its lineage: one changed document is
+	// parsed and analyzed again, several build the workspace again (lineage.go).
 	if incremental {
 		if model, ok := s.parseFromLineage(inputs, mode); ok {
 			return modelHash, s.cache.Add(modelHash, model)
