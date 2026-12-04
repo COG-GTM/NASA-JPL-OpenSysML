@@ -46,12 +46,12 @@ type lineage struct {
 	versions int               // the version the next update is given
 }
 
-// lineages holds the most recently used lineages, a few at most: a lineage
-// holds a workspace's trees and caches, and a service serves few clients.
-// workspaceBuilds numbers every lineage workspace built, so a cached model
-// names the build it was answered from without keeping that workspace alive.
+// workspaceBuilds numbers lineage workspaces, so a cached model names the build
+// it was answered from without keeping that workspace alive.
 var workspaceBuilds atomic.Uint64
 
+// lineages holds the most recently used lineages, a few at most: a lineage
+// holds a workspace's trees and caches, and a service serves few clients.
 type lineages struct {
 	mu    sync.Mutex
 	limit int
