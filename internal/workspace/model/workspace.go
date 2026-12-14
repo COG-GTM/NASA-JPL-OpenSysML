@@ -624,7 +624,7 @@ func (w *Workspace) Diagnostics(name string) []diag.Diagnostic {
 	if doc == nil {
 		return nil
 	}
-	return passes.WithoutLints(w.diagnosticsLocked(name, doc), w.disabledLints, w.enabledLints)
+	return passes.WithoutLints(w.diagnosticsLocked(name), w.disabledLints, w.enabledLints)
 }
 
 // AnalyzedContent returns a document's diagnostics together with the content
@@ -637,15 +637,17 @@ func (w *Workspace) AnalyzedContent(name string) ([]byte, []diag.Diagnostic, boo
 	if doc == nil {
 		return nil, nil, false
 	}
-	return doc.Content, passes.WithoutLints(w.diagnosticsLocked(name, doc), w.disabledLints, w.enabledLints), true
+	return doc.Content, passes.WithoutLints(w.diagnosticsLocked(name), w.disabledLints, w.enabledLints), true
 }
 
 // diagnosticsLocked analyzes doc, caching the result. Caller holds the lock.
-func (w *Workspace) diagnosticsLocked(name string, doc *Document) []diag.Diagnostic {
+func (w *Workspace) diagnosticsLocked(name string) []diag.Diagnostic {
+	// A changed workspace-wide signal set can hydrate a recorded document.
+	w.settleGathersLocked()
+	doc := w.docs[name]
 	if doc.Recorded() {
 		return doc.recorded.diagnostics
 	}
-	w.settleGathersLocked()
 	if cached, ok := w.diagCache[name]; ok {
 		return cached
 	}

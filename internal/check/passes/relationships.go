@@ -28,9 +28,9 @@ func GatherRelationships(ctx *Context, doc string) (*symbols.GatheredRelationshi
 	if g.err != nil {
 		return nil, g.err
 	}
-	sent := map[string]bool{}
-	gatherSentSignals(ctx, root, sent)
-	g.out.SentSignals = slices.Sorted(maps.Keys(sent))
+	signals := gatherSignals(ctx, root)
+	g.out.SentSignals = slices.Sorted(maps.Keys(signals.sent))
+	g.out.ConsumedSignals = slices.Sorted(maps.Keys(signals.consumed))
 	if g.out.Empty() {
 		return nil, nil
 	}

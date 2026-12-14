@@ -16,6 +16,7 @@ the exit status or blocks a check.
 | `port-type-mismatch` | a `connect`, an interface usage or a `flow` joining two ports whose definitions are unrelated | constraint | on |
 | `deferred-keeper-unmarked` | an accept of a deferred signal at the root of the do action of a state annotated `MigrationMetadata::DeferredEvent` that is not marked `MigrationMetadata::DeferredKeeper` | name resolution | on |
 | `rounded-real-literal` | a decimal literal bound or assigned to a feature typed by `Real` that no binary64 value equals, so the feature holds it rounded | type | opt-in |
+| `unconsumed-signal` | a `send` whose signal name matches no `accept` or `when` trigger in the workspace | name resolution | opt-in |
 
 ## Action-step multiplicity warnings
 
@@ -110,6 +111,18 @@ A signal the model only ever receives from outside (`%send` at the prompt, an in
 event over the wire) is reported, since nothing in the model says it exists; declare it
 (`attribute def Ping;`) to say so, or switch the lint off. The trigger's resolution and
 behavior are unchanged either way.
+
+## `unconsumed-signal`
+
+Enable this lint with `-enable-lint unconsumed-signal` to check each `send` against the
+workspace's action accepts and transition triggers. For example, `send new Pnig() to self;`
+with only `accept msg : Ping via p;` in the model warns at the send and suggests `Ping`.
+Both `accept Ping;` and `when Ping` count as consumers.
+
+The lint uses the same payload names as [`undeclared-signal`](#undeclared-signal).
+It compares names across files regardless of port routing. If a payload has several
+possible names, a match for any one suffices. The lint defaults to off because external
+clients can participate in signal exchanges outside the model.
 
 ## `port-type-mismatch`
 

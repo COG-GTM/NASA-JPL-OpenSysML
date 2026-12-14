@@ -228,7 +228,7 @@ func TestWithoutLintsLeavesOptInLintsOut(t *testing.T) {
 		{Code: CodeUndeclaredSignal, Source: lintSource},
 	}
 	if !IsOptInLint(CodeRoundedRealLiteral) || IsOptInLint(CodeUndeclaredSignal) {
-		t.Fatal("want rounded-real-literal, and only it, opt-in")
+		t.Fatal("want rounded-real-literal opt-in and undeclared-signal on by default")
 	}
 	if got := WithoutLints(diags, nil, nil); len(got) != 1 || got[0].Code != CodeUndeclaredSignal {
 		t.Fatalf("by default got %+v, want only the on-by-default lint", got)

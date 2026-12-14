@@ -74,7 +74,7 @@ func (w *Workspace) ApplyEdit(name string, ops []edit.Operation, read []*Documen
 		Root:       doc.AST,
 		Index:      w.index,
 		ParseDiags: doc.ParseDiagnostics,
-		SemDiags:   w.diagnosticsLocked(name, doc),
+		SemDiags:   w.diagnosticsLocked(name),
 		NewIndex:   ei.build,
 		Indexed:    ei.indexed,
 		Analysis:   w.analysis,
@@ -155,7 +155,7 @@ func (w *Workspace) otherDocumentLocked(name string) func(string) (edit.Document
 		return edit.Document{
 			Source:     doc.sf,
 			ParseDiags: doc.ParseDiagnostics,
-			SemDiags:   w.diagnosticsLocked(other, doc),
+			SemDiags:   w.diagnosticsLocked(other),
 		}, true
 	}
 }

@@ -2,7 +2,6 @@ package passes
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/Open-MBEE/OpenSysML/internal/check/passes/kit"
@@ -36,8 +35,7 @@ func (UndeclaredSignalPass) Run(ctx *Context, name string, root *ast.RootNamespa
 	}
 	c := &signalLint{ctx: ctx, union: signalUnionOf(ctx)}
 	if !ctx.Gathers().Has(name) {
-		c.local = map[string]bool{}
-		gatherSentSignals(ctx, rootScope, c.local)
+		c.local = gatherSignals(ctx, rootScope).sent
 	}
 	for _, at := range kit.ScopedNodes(ctx, rootScope) {
 		if n, ok := at.Node.(*ast.TransitionMember); ok {
@@ -91,17 +89,7 @@ func (c *signalLint) sent(name string) bool {
 // sentNames lists every signal name the model sends, for suggestions.
 func (c *signalLint) sentNames() []string {
 	c.ctx.Resolver().ReadName(signalAnySentName)
-	names := make([]string, 0, len(c.union.sent)+len(c.local))
-	for name := range c.union.sent {
-		names = append(names, name)
-	}
-	for name := range c.local {
-		if !c.union.sent.Has(name) {
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
-	return names
+	return signalCandidates(c.union.sent, c.local)
 }
 
 // qnText spells a qualified name as written.
@@ -113,27 +101,18 @@ func qnText(qn *ast.QualifiedName) string {
 	return strings.Join(parts, "::")
 }
 
-// gatherSentSignals records in sent the names of the signals every send of the
-// document under root sends: the name its payload is written as — the type a
-// `new T()` or `T()` payload constructs, the last segment of a name or feature
-// chain — and the types of the feature such a name reaches, which is what the
-// runtime tells the sent message's signal by.
-func gatherSentSignals(ctx *Context, root *symbols.Scope, sent map[string]bool) {
-	for _, at := range kit.ScopedNodes(ctx, root) {
-		send, ok := at.Node.(*ast.SendStatement)
-		if !ok {
-			continue
-		}
-		if send.Message != nil {
-			noteSentSignal(ctx, at.Scope, send.Message, sent)
-			continue
-		}
-		noteSentSignal(ctx, kit.BodyScope(at.Scope, send), lower.SendPayload(send), sent)
-		if param := lower.SendPayloadParameter(send); param != nil {
-			for _, rel := range param.Relationships {
-				if rel != nil && rel.Kind == ast.RelTyping {
-					noteSentName(rel.Target, sent)
-				}
+// gatherSentSignals records the possible signal names of one send. A written
+// message takes precedence over the payload parameter in the body.
+func gatherSentSignals(ctx *Context, scope *symbols.Scope, send *ast.SendStatement, sent map[string]bool) {
+	if send.Message != nil {
+		noteSentSignal(ctx, scope, send.Message, sent)
+		return
+	}
+	noteSentSignal(ctx, kit.BodyScope(scope, send), lower.SendPayload(send), sent)
+	if param := lower.SendPayloadParameter(send); param != nil {
+		for _, rel := range param.Relationships {
+			if rel != nil && rel.Kind == ast.RelTyping {
+				noteSentName(rel.Target, sent)
 			}
 		}
 	}

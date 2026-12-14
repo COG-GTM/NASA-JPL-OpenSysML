@@ -176,6 +176,16 @@ func (c metaCommand) shown() (args, desc string) {
 // served reports whether the build serves c.
 func (c metaCommand) served() bool { return c.linked == nil || c.linked() }
 
+func lintHelp() string {
+	codes := passes.LintCodes()
+	for i, code := range codes {
+		if passes.IsOptInLint(code) {
+			codes[i] += " (opt-in, off by default)"
+		}
+	}
+	return strings.Join(codes, ", ")
+}
+
 func notationLinked() bool   { return replext.Notation() != nil }
 func positionalLinked() bool { return replext.Positional() != nil }
 func graphLinked() bool      { return replext.Graph() != nil }
@@ -194,7 +204,7 @@ var metaCommandTable = []metaCommand{
 	{name: "%verbosity", group: groupSettings, args: "[level]", desc: "show or set output level: quiet, normal or debug"},
 	{name: "%trace", group: groupSettings, args: "[on|off]", desc: "show or set execution tracing (evaluation, calc, action and state steps)"},
 	{name: "%strict", group: groupSettings, args: "[on|off]", desc: "show or set strict conformance: report notation no SysML v2 production admits as an error"},
-	{name: "%lint", group: groupSettings, args: "[<code> on|off]", desc: "list the lints — warnings about models the specification accepts — each on or off, or switch one by its code: undeclared-signal, port-type-mismatch, deferred-keeper-unmarked, rounded-real-literal (opt-in, off by default)"},
+	{name: "%lint", group: groupSettings, args: "[<code> on|off]", desc: "list the lints — warnings about models the specification accepts — each on or off, or switch one by its code: " + lintHelp()},
 	{name: "%schedule", group: groupSettings, args: "[<policy>]", desc: "show or set the scheduling policy runs started from here on resolve choice points under: declared, reverse or seed:<n>"},
 	{name: "%seed", group: groupSettings, args: "[<n>|off]", desc: "show or set the seed runs started from here on draw their modeled randomness from — Probability-weighted decisions, RandomFunctions — whatever the schedule; off leaves it to the schedule's seed:<n>"},
 	{name: "%draws", group: groupSettings, args: "[<policy>]", desc: "show or set how runs started from here on resolve RandomFunctions draws: random (from the seed), min, max or average of each call's distribution; min, max and average need no seed"},

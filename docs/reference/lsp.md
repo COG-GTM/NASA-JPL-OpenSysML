@@ -89,7 +89,7 @@ list setting, `disabledLints`, read from the same payloads and in the same three
 { "sysml.disabledLints": [] }
 ```
 
-The list replaces the previous one, so `[]` switches every lint back on. A value that is not
+The list replaces the previous one, so `[]` clears all explicit disables. A value that is not
 a list of strings is ignored, and a code naming no lint is shown to the client as an error
 and changes nothing. Changing it republishes the diagnostics of every open document. It
 corresponds to the CLI's `-disable-lint` and the REPL's `%lint`. Strict conformance leaves a
@@ -99,7 +99,7 @@ The opt-in lints, off until switched on, are named by a second list setting, `en
 read the same way and corresponding to the CLI's `-enable-lint`:
 
 ```json
-{ "sysml": { "enabledLints": ["rounded-real-literal"] } }
+{ "sysml": { "enabledLints": ["rounded-real-literal", "unconsumed-signal"] } }
 ```
 
 A lint named by both settings is off.
