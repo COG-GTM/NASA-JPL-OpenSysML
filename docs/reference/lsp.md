@@ -102,7 +102,9 @@ read the same way and corresponding to the CLI's `-enable-lint`:
 { "sysml": { "enabledLints": ["rounded-real-literal", "unconsumed-signal"] } }
 ```
 
-A lint named by both settings is off.
+A lint named by both settings is off. These settings require a client that sends
+`initializationOptions` or `workspace/didChangeConfiguration`. The bundled VS Code
+extension currently synchronizes file events only.
 
 ## Interface records
 

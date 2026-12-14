@@ -280,12 +280,13 @@ each extension is measured against. The same setting is available as `%strict` a
 *Lints* warn about likely mistakes in valid models. Even under `-strict` they stay warnings.
 The default checks are `undeclared-signal`, `port-type-mismatch` and `deferred-keeper-unmarked`.
 Use `-disable-lint <code>` to switch one off (`%lint <code> off` at the prompt,
-`disabledLints` in an editor).
+`disabledLints` in an LSP client that forwards configuration).
 
 Two checks are opt-in. `rounded-real-literal` flags decimals that a `Real` feature can only
 hold rounded. `unconsumed-signal` flags sends with no matching trigger in the model.
 Use `-enable-lint unconsumed-signal` to switch it on (`%lint unconsumed-signal on` at the
-prompt, `enabledLints` in an editor). [The diagnostics reference](../reference/diagnostics.md)
+prompt, `enabledLints` in an [LSP client that forwards configuration](../reference/lsp.md#disabled-lints-setting)).
+[The diagnostics reference](../reference/diagnostics.md)
 states exactly what each reports.
 
 ## Running behavior
