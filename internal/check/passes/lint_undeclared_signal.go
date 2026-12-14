@@ -128,8 +128,7 @@ func noteSentSignal(ctx *Context, scope *symbols.Scope, expr ast.Node, sent map[
 	case *ast.InvocationExpr:
 		return noteSentInvocation(ctx, scope, e, sent)
 	case *ast.QualifiedName, *ast.FeatureReference, *ast.FeatureChainExpr:
-		noteSentReference(ctx, scope, e, sent)
-		return e
+		return noteSentReference(ctx, scope, e, sent)
 	default:
 		for _, name := range ctx.Model().SentScalarTypes(scope, e) {
 			sent[name] = true
@@ -147,8 +146,7 @@ func noteSentInvocation(ctx *Context, scope *symbols.Scope, e *ast.InvocationExp
 	model := ctx.Model()
 	sel := model.SelectCall(scope, e, semantics.PerformsBehavior)
 	if !model.CallsCalc(sel) {
-		noteSentDefinition(ctx, scope, e.Type, sent)
-		return e.Type
+		return noteSentDefinition(ctx, scope, e.Type, sent)
 	}
 	for _, called := range selectedCalcs(sel) {
 		noteTypeNames(model.DeclaredTypes(model.ResultParameterOf(called)), sent)
@@ -158,23 +156,24 @@ func noteSentInvocation(ctx *Context, scope *symbols.Scope, e *ast.InvocationExp
 
 // noteSentReference records what a referenced element sends: a definition by
 // name, a feature by its value's scalar type, else by its type.
-func noteSentReference(ctx *Context, scope *symbols.Scope, e ast.Node, sent map[string]bool) {
-	sym, ok := ctx.Resolver().ResolveTarget(scope, e)
-	if !ok || sym == nil {
+func noteSentReference(ctx *Context, scope *symbols.Scope, e ast.Node, sent map[string]bool) ast.Node {
+	sym := signalTarget(ctx, scope, e)
+	if sym == nil {
 		noteSentName(e, sent)
-		return
+		return nil
 	}
-	if sym = ctx.Resolver().AliasedElement(sym); isDefinition(sym) {
+	if isDefinition(sym) {
 		sent[sym.Name] = true
-		return
+		return nil
 	}
 	if scalars := ctx.Model().SentScalarTypes(scope, e); len(scalars) > 0 {
 		for _, name := range scalars {
 			sent[name] = true
 		}
-		return
+	} else {
+		noteTypeNames(ctx.Model().DeclaredTypes(sym), sent)
 	}
-	noteTypeNames(ctx.Model().DeclaredTypes(sym), sent)
+	return sentEventReference(sym, e)
 }
 
 func noteTypeNames(types []*symbols.Symbol, sent map[string]bool) {
@@ -187,17 +186,33 @@ func noteTypeNames(types []*symbols.Symbol, sent map[string]bool) {
 
 // noteSentDefinition records the definition a constructed or invoked message
 // names, through any alias, or the name as written where it names none.
-func noteSentDefinition(ctx *Context, scope *symbols.Scope, name *ast.QualifiedName, sent map[string]bool) {
+func noteSentDefinition(ctx *Context, scope *symbols.Scope, name *ast.QualifiedName, sent map[string]bool) ast.Node {
 	if name == nil {
-		return
+		return nil
 	}
-	if sym, ok := ctx.Resolver().ResolveTarget(scope, name); ok && sym != nil {
-		if sym = ctx.Resolver().AliasedElement(sym); isDefinition(sym) {
-			sent[sym.Name] = true
-			return
-		}
+	sym := signalTarget(ctx, scope, name)
+	if isDefinition(sym) {
+		sent[sym.Name] = true
+		return nil
 	}
 	noteSentName(name, sent)
+	return sentEventReference(sym, name)
+}
+
+func signalTarget(ctx *Context, scope *symbols.Scope, ref ast.Node) *symbols.Symbol {
+	sym, ok := ctx.Resolver().ResolveTarget(scope, ref)
+	if !ok || sym == nil {
+		return nil
+	}
+	return ctx.Resolver().AliasedElement(sym)
+}
+
+// Only a feature can match an event subset. A definition sends its type.
+func sentEventReference(sym *symbols.Symbol, ref ast.Node) ast.Node {
+	if sym != nil && sym.IsFeature() {
+		return ref
+	}
+	return nil
 }
 
 // isDefinition reports whether sym is a named definition, which a message is typed by.
