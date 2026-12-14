@@ -190,6 +190,44 @@ func TestUnconsumedSignalFollowsConsumers(t *testing.T) {
 	}
 }
 
+func TestUnconsumedSignalRecordedSenderFollowsAlias(t *testing.T) {
+	// The type error skips the identity pass, whose workspace-wide reads
+	// would otherwise mask a missing dependency on the consumed name.
+	sender := []byte(`package S {
+		attribute broken : ScalarValues::Integer = true;
+		action emit { send new D::Ping() to self; }
+	}`)
+	alias := []byte("package A { alias Event for D::Ping; }")
+	receiver := []byte("package R { action receive { accept msg : A::Event; } }")
+	ws := NewWorkspace(WithEnabledLints(passes.CodeUnconsumedSignal))
+	ws.Open("defs.sysml", []byte("package D { item def Ping; item def Pong; }"), 1)
+	ws.Open("sender.sysml", sender, 1)
+	ws.Open("alias.sysml", alias, 1)
+	ws.Open("receiver.sysml", receiver, 1)
+	check := func(want int) {
+		t.Helper()
+		if got := lintCount(ws.Diagnostics("sender.sysml"), passes.CodeUnconsumedSignal); got != want {
+			t.Fatalf("got %d unconsumed signals, want %d", got, want)
+		}
+	}
+	check(0)
+	rec, err := ws.InterfaceRecord("sender.sysml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.OpenRecorded(rec, sender); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+	if !ws.Recorded("sender.sysml") {
+		t.Fatal("expected a recorded sender before retargeting the alias")
+	}
+	ws.Open("alias.sysml", []byte("package A { alias Event for D::Pong; }"), 2)
+	check(1)
+	ws.Open("alias.sysml", alias, 3)
+	check(0)
+}
+
 func TestUnconsumedSignalRefreshesRecordedSender(t *testing.T) {
 	sender := []byte("package S { attribute def Strat; action emit { send Strat to self; } }")
 	loaded := NewWorkspace()

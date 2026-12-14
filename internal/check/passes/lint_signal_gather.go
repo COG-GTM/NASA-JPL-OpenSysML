@@ -111,9 +111,19 @@ func (u *signalUnion) Contributors(name string) ([]string, bool) {
 		return nil, false
 	}
 	var out []string
-	consumers := name == signalAnyConsumedName || strings.HasPrefix(name, signalConsumedName(""))
+	// An alias can change which signal an unchanged accept consumes.
+	signal, specific := strings.CutPrefix(name, signalConsumedName(""))
 	for doc, names := range u.perDoc {
-		if consumers && len(names.consumed) > 0 || !consumers && len(names.sent) > 0 {
+		var contributes bool
+		switch {
+		case specific:
+			contributes = names.consumed[signal]
+		case name == signalAnyConsumedName:
+			contributes = len(names.consumed) > 0
+		default:
+			contributes = len(names.sent) > 0
+		}
+		if contributes {
 			out = append(out, doc)
 		}
 	}
