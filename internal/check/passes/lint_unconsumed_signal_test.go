@@ -55,6 +55,25 @@ func TestUnconsumedSignalLintEventReferences(t *testing.T) {
 	}
 }
 
+func TestUnconsumedSignalLintInvokedEvents(t *testing.T) {
+	const src = `package P {
+		attribute def Reading;
+		calc def sample { return r : Reading; }
+		part def Sender {
+			action alert;
+			action emit { send alert() to self; send sample() to self; }
+			action receive accept :> alert;
+		}
+		part def Other {
+			action sample;
+			action receive accept :> sample;
+		}
+	}`
+	wantLints(t, src, CodeUnconsumedSignal, []string{"Reading"})
+	wantLints(t, strings.Replace(src, "action receive accept :> alert;", "", 1),
+		CodeUnconsumedSignal, []string{"alert"}, []string{"Reading"})
+}
+
 func TestUnconsumedSignalLintEachSend(t *testing.T) {
 	const src = `package P {
 		attribute def Ping; attribute def Pnig;

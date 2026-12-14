@@ -47,18 +47,14 @@ func (UnconsumedSignalPass) Run(ctx *Context, name string, root *ast.RootNamespa
 			continue
 		}
 		clear(sent)
-		gatherSentSignals(ctx, at.Scope, send, sent)
+		event := gatherSentSignals(ctx, at.Scope, send, sent)
 		// A computed payload may have several possible types. Warn only if
 		// none of them can be consumed, and only once per send.
 		names := slices.Sorted(maps.Keys(sent))
 		if len(names) == 0 || slices.ContainsFunc(names, hasConsumer) {
 			continue
 		}
-		message := send.Message
-		if message == nil {
-			message = lower.SendPayload(send)
-		}
-		if path := lower.FeaturePath(message); path != "" && hasConsumer(eventPrefix+path) {
+		if path := lower.FeaturePath(event); path != "" && hasConsumer(eventPrefix+path) {
 			continue
 		}
 		if candidates == nil {

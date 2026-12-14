@@ -101,14 +101,13 @@ func qnText(qn *ast.QualifiedName) string {
 	return strings.Join(parts, "::")
 }
 
-// gatherSentSignals records the possible signal names of one send. A written
-// message takes precedence over the payload parameter in the body.
-func gatherSentSignals(ctx *Context, scope *symbols.Scope, send *ast.SendStatement, sent map[string]bool) {
+// gatherSentSignals records the possible signal names and returns the feature
+// sent as an event, if any. A written message takes precedence over the body.
+func gatherSentSignals(ctx *Context, scope *symbols.Scope, send *ast.SendStatement, sent map[string]bool) ast.Node {
 	if send.Message != nil {
-		noteSentSignal(ctx, scope, send.Message, sent)
-		return
+		return noteSentSignal(ctx, scope, send.Message, sent)
 	}
-	noteSentSignal(ctx, kit.BodyScope(scope, send), lower.SendPayload(send), sent)
+	event := noteSentSignal(ctx, kit.BodyScope(scope, send), lower.SendPayload(send), sent)
 	if param := lower.SendPayloadParameter(send); param != nil {
 		for _, rel := range param.Relationships {
 			if rel != nil && rel.Kind == ast.RelTyping {
@@ -116,41 +115,45 @@ func gatherSentSignals(ctx *Context, scope *symbols.Scope, send *ast.SendStateme
 			}
 		}
 	}
+	return event
 }
 
-// noteSentSignal records the signal names a send payload expression sends.
-func noteSentSignal(ctx *Context, scope *symbols.Scope, expr ast.Node, sent map[string]bool) {
+// noteSentSignal records the payload's types and identifies its event reference.
+func noteSentSignal(ctx *Context, scope *symbols.Scope, expr ast.Node, sent map[string]bool) ast.Node {
 	switch e := expr.(type) {
 	case nil:
-		return
+		return nil
 	case *ast.ConstructorExpr:
 		noteSentDefinition(ctx, scope, e.Type, sent)
 	case *ast.InvocationExpr:
-		noteSentInvocation(ctx, scope, e, sent)
+		return noteSentInvocation(ctx, scope, e, sent)
 	case *ast.QualifiedName, *ast.FeatureReference, *ast.FeatureChainExpr:
 		noteSentReference(ctx, scope, e, sent)
+		return e
 	default:
 		for _, name := range ctx.Model().SentScalarTypes(scope, e) {
 			sent[name] = true
 		}
 	}
+	return nil
 }
 
 // noteSentInvocation records what an invoked message sends: the definition
 // invoked, or a calculation's value typed by its result.
-func noteSentInvocation(ctx *Context, scope *symbols.Scope, e *ast.InvocationExpr, sent map[string]bool) {
+func noteSentInvocation(ctx *Context, scope *symbols.Scope, e *ast.InvocationExpr, sent map[string]bool) ast.Node {
 	if e.Operand != nil || e.Type == nil {
-		return
+		return nil
 	}
 	model := ctx.Model()
 	sel := model.SelectCall(scope, e, semantics.PerformsBehavior)
 	if !model.CallsCalc(sel) {
 		noteSentDefinition(ctx, scope, e.Type, sent)
-		return
+		return e.Type
 	}
 	for _, called := range selectedCalcs(sel) {
 		noteTypeNames(model.DeclaredTypes(model.ResultParameterOf(called)), sent)
 	}
+	return nil
 }
 
 // noteSentReference records what a referenced element sends: a definition by
