@@ -26,7 +26,7 @@ const constructorPrelude = `package P {
 	private import ScalarValues::*;
 	item def Base { attribute a : Integer; }
 	item def Telemetry :> Base { attribute frames : Integer; attribute label : String; }
-	part def Station;
+	part def Station { action receive { accept Telemetry; } }
 	action def Downlink {
 		part ground : Station;
 		attribute frames : Integer;
@@ -201,7 +201,7 @@ func TestConstructorQualifiedLabelMustBeAFeatureOfTheType(t *testing.T) {
 // A feature redefined under another name is one feature: it takes one position
 // and one binding, and the name it had before is no feature of the subtype.
 func TestConstructorRedefinitionUnderAnotherNameIsOneSlot(t *testing.T) {
-	sub := `item def Sub :> Base { attribute b redefines a; attribute k : String; } `
+	sub := `item def Sub :> Base { attribute b redefines a; attribute k : String; } action receive { accept Sub; } `
 	silent := []string{
 		`send new Sub(1, "k") to ground;`,
 		`send new Sub(b = 1) to ground;`,

@@ -126,7 +126,12 @@ func TestWorkspaceSignalLintFollowsOtherDocuments(t *testing.T) {
 // A sender held as its interface record still silences the lint: the record
 // keeps the names its body sends.
 func TestWorkspaceSignalLintReadsRecordedSenders(t *testing.T) {
-	sender := []byte(`package S { attribute def Strat; part def Sender { action a { send Strat to self; } } }`)
+	// Keep the set of consumed names stable when the machine opens, so the
+	// sender's own unconsumed-signal finding does not need refreshing.
+	sender := []byte(`package S { attribute def Strat; part def Sender {
+		action a { send Strat to self; }
+		action receive { accept Strat; }
+	} }`)
 	loaded := NewWorkspace()
 	loaded.OpenAll([]Input{{Name: "b.sysml", Content: sender, Version: 1}})
 	loaded.DiagnosticsAll([]string{"b.sysml"})
@@ -148,6 +153,99 @@ func TestWorkspaceSignalLintReadsRecordedSenders(t *testing.T) {
 	}
 	if !ws.Recorded("b.sysml") {
 		t.Fatal("b.sysml was hydrated: the fixture does not exercise a recorded sender")
+	}
+}
+
+func TestUnconsumedSignalFollowsConsumers(t *testing.T) {
+	const code = passes.CodeUnconsumedSignal
+	const sender = "package S { attribute def Strat; action emit { send Strat to self; } }"
+	ws := NewWorkspace(WithEnabledLints(code))
+	ws.Open("s.sysml", []byte(sender), 1)
+	check := func(want int) {
+		t.Helper()
+		if got := lintCount(ws.Diagnostics("s.sysml"), code); got != want {
+			t.Fatalf("got %d unconsumed signals, want %d", got, want)
+		}
+	}
+	check(1)
+	ws.Open("m.sysml", []byte(lintModel), 1)
+	check(0)
+	ws.Close("m.sysml")
+	check(1)
+
+	loaded := NewWorkspace()
+	loaded.Open("s.sysml", []byte(sender), 1)
+	loaded.Open("m.sysml", []byte(lintModel), 1)
+	loaded.Diagnostics("m.sysml")
+	rec, err := loaded.InterfaceRecord("m.sysml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.OpenRecorded(rec, []byte(lintModel)); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+	if !ws.Recorded("m.sysml") {
+		t.Fatal("expected a recorded consumer")
+	}
+}
+
+func TestUnconsumedSignalRecordedSenderFollowsAlias(t *testing.T) {
+	// The type error skips the identity pass, whose workspace-wide reads
+	// would otherwise mask a missing dependency on the consumed name.
+	sender := []byte(`package S {
+		attribute broken : ScalarValues::Integer = true;
+		action emit { send new D::Ping() to self; }
+	}`)
+	alias := []byte("package A { alias Event for D::Ping; }")
+	receiver := []byte("package R { action receive { accept msg : A::Event; } }")
+	ws := NewWorkspace(WithEnabledLints(passes.CodeUnconsumedSignal))
+	ws.Open("defs.sysml", []byte("package D { item def Ping; item def Pong; }"), 1)
+	ws.Open("sender.sysml", sender, 1)
+	ws.Open("alias.sysml", alias, 1)
+	ws.Open("receiver.sysml", receiver, 1)
+	check := func(want int) {
+		t.Helper()
+		if got := lintCount(ws.Diagnostics("sender.sysml"), passes.CodeUnconsumedSignal); got != want {
+			t.Fatalf("got %d unconsumed signals, want %d", got, want)
+		}
+	}
+	check(0)
+	rec, err := ws.InterfaceRecord("sender.sysml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.OpenRecorded(rec, sender); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+	if !ws.Recorded("sender.sysml") {
+		t.Fatal("expected a recorded sender before retargeting the alias")
+	}
+	ws.Open("alias.sysml", []byte("package A { alias Event for D::Pong; }"), 2)
+	check(1)
+	ws.Open("alias.sysml", alias, 3)
+	check(0)
+}
+
+func TestUnconsumedSignalRefreshesRecordedSender(t *testing.T) {
+	sender := []byte("package S { attribute def Strat; action emit { send Strat to self; } }")
+	loaded := NewWorkspace()
+	loaded.Open("s.sysml", sender, 1)
+	rec, err := loaded.InterfaceRecord("s.sysml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := NewWorkspace(WithEnabledLints(passes.CodeUnconsumedSignal))
+	if err := ws.OpenRecorded(rec, sender); err != nil {
+		t.Fatal(err)
+	}
+	if lintCount(ws.Diagnostics("s.sysml"), passes.CodeUnconsumedSignal) != 1 {
+		t.Fatal("expected a warning for the recorded sender")
+	}
+	ws.Open("m.sysml", []byte(lintModel), 1)
+	if lintCount(ws.Diagnostics("s.sysml"), passes.CodeUnconsumedSignal) != 0 {
+		t.Fatal("opening the first consumer left a stale warning on the sender")
 	}
 }
 

@@ -62,7 +62,7 @@ func (w *Workspace) interfaceRecordLocked(name string, doc *Document, src libs.S
 		delete(w.batched, name)
 		delete(w.diagCache, name)
 	}
-	diags := w.diagnosticsLocked(name, doc)
+	diags := w.diagnosticsLocked(name)
 	gathered, err := passes.GatherRelationships(w.contextLocked(), name)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", libs.ErrUnrecordable, err)

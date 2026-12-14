@@ -182,7 +182,7 @@ package OpenSysMLPipeline {
     #SemanticEngine part def PassRegistry :> Stage {
         attribute :>> goPackage = "internal/check/passes";
         attribute tierCount : Integer = 4;
-        attribute passCount : Integer = 66;
+        attribute passCount : Integer = 67;
         attribute sortsByLevel : Boolean = true;
         attribute skipsDocumentScopedAboveFailure : Boolean = true;
 
@@ -202,6 +202,7 @@ package OpenSysMLPipeline {
         }
         // A lint: a signal trigger's name no declaration and no send accounts for.
         part undeclaredSignals : NameResolutionCheck { attribute :>> goType = "UndeclaredSignalPass"; }
+        part unconsumedSignals : NameResolutionCheck { attribute :>> goType = "UnconsumedSignalPass"; }
         // A lint: a deferred signal's keeping loop written without its marker.
         part deferredKeepers : NameResolutionCheck { attribute :>> goType = "DeferredKeeperPass"; }
         part typeCheck : TypeCheck { attribute :>> goType = "TypeCheckPass"; }

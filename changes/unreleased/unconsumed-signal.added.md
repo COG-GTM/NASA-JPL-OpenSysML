@@ -1,0 +1,1 @@
+- **The opt-in `unconsumed-signal` lint warns on sends with no matching trigger.** Enable it with `-enable-lint unconsumed-signal`, `%lint unconsumed-signal on` or an LSP client that sends `enabledLints`. Each warning suggests nearby signal names from the workspace's `accept` and `when` triggers when available.

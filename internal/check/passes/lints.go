@@ -16,6 +16,9 @@ const lintSource = "lint"
 // where it is written and no signal the model sends.
 const CodeUndeclaredSignal = "undeclared-signal"
 
+// CodeUnconsumedSignal marks a send whose signal no accept or when trigger names.
+const CodeUnconsumedSignal = "unconsumed-signal"
+
 // CodePortTypeMismatch marks a connection, interface or flow between ports
 // whose definitions are unrelated and whose directed features are not conjugate.
 const CodePortTypeMismatch = "port-type-mismatch"
@@ -25,11 +28,11 @@ const CodePortTypeMismatch = "port-type-mismatch"
 const CodeDeferredKeeperUnmarked = "deferred-keeper-unmarked"
 
 // lintCodes are the codes of the lints, in the order surfaces list them.
-var lintCodes = []string{CodeUndeclaredSignal, CodePortTypeMismatch, CodeDeferredKeeperUnmarked, CodeRoundedRealLiteral}
+var lintCodes = []string{CodeUndeclaredSignal, CodePortTypeMismatch, CodeDeferredKeeperUnmarked, CodeRoundedRealLiteral, CodeUnconsumedSignal}
 
 // optInLints are the lints left out of the diagnostics until a surface enables
 // them: their findings hold of ordinary models more often than they mark a slip.
-var optInLints = []string{CodeRoundedRealLiteral}
+var optInLints = []string{CodeRoundedRealLiteral, CodeUnconsumedSignal}
 
 // LintCodes returns the codes of the diagnostics a surface may disable.
 func LintCodes() []string { return slices.Clone(lintCodes) }

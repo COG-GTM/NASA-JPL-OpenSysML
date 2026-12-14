@@ -2,7 +2,6 @@ package passes
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/Open-MBEE/OpenSysML/internal/check/passes/kit"
@@ -36,8 +35,7 @@ func (UndeclaredSignalPass) Run(ctx *Context, name string, root *ast.RootNamespa
 	}
 	c := &signalLint{ctx: ctx, union: signalUnionOf(ctx)}
 	if !ctx.Gathers().Has(name) {
-		c.local = map[string]bool{}
-		gatherSentSignals(ctx, rootScope, c.local)
+		c.local = gatherSignals(ctx, rootScope).sent
 	}
 	for _, at := range kit.ScopedNodes(ctx, rootScope) {
 		if n, ok := at.Node.(*ast.TransitionMember); ok {
@@ -91,17 +89,7 @@ func (c *signalLint) sent(name string) bool {
 // sentNames lists every signal name the model sends, for suggestions.
 func (c *signalLint) sentNames() []string {
 	c.ctx.Resolver().ReadName(signalAnySentName)
-	names := make([]string, 0, len(c.union.sent)+len(c.local))
-	for name := range c.union.sent {
-		names = append(names, name)
-	}
-	for name := range c.local {
-		if !c.union.sent.Has(name) {
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
-	return names
+	return signalCandidates(c.union.sent, c.local)
 }
 
 // qnText spells a qualified name as written.
@@ -113,86 +101,79 @@ func qnText(qn *ast.QualifiedName) string {
 	return strings.Join(parts, "::")
 }
 
-// gatherSentSignals records in sent the names of the signals every send of the
-// document under root sends: the name its payload is written as — the type a
-// `new T()` or `T()` payload constructs, the last segment of a name or feature
-// chain — and the types of the feature such a name reaches, which is what the
-// runtime tells the sent message's signal by.
-func gatherSentSignals(ctx *Context, root *symbols.Scope, sent map[string]bool) {
-	for _, at := range kit.ScopedNodes(ctx, root) {
-		send, ok := at.Node.(*ast.SendStatement)
-		if !ok {
-			continue
-		}
-		if send.Message != nil {
-			noteSentSignal(ctx, at.Scope, send.Message, sent)
-			continue
-		}
-		noteSentSignal(ctx, kit.BodyScope(at.Scope, send), lower.SendPayload(send), sent)
-		if param := lower.SendPayloadParameter(send); param != nil {
-			for _, rel := range param.Relationships {
-				if rel != nil && rel.Kind == ast.RelTyping {
-					noteSentName(rel.Target, sent)
-				}
+// gatherSentSignals records the possible signal names and returns the feature
+// sent as an event, if any. A written message takes precedence over the body.
+func gatherSentSignals(ctx *Context, scope *symbols.Scope, send *ast.SendStatement, sent map[string]bool) ast.Node {
+	if send.Message != nil {
+		return noteSentSignal(ctx, scope, send.Message, sent)
+	}
+	event := noteSentSignal(ctx, kit.BodyScope(scope, send), lower.SendPayload(send), sent)
+	if param := lower.SendPayloadParameter(send); param != nil {
+		for _, rel := range param.Relationships {
+			if rel != nil && rel.Kind == ast.RelTyping {
+				noteSentName(rel.Target, sent)
 			}
 		}
 	}
+	return event
 }
 
-// noteSentSignal records the signal names a send payload expression sends.
-func noteSentSignal(ctx *Context, scope *symbols.Scope, expr ast.Node, sent map[string]bool) {
+// noteSentSignal records the payload's types and identifies its event reference.
+func noteSentSignal(ctx *Context, scope *symbols.Scope, expr ast.Node, sent map[string]bool) ast.Node {
 	switch e := expr.(type) {
 	case nil:
-		return
+		return nil
 	case *ast.ConstructorExpr:
 		noteSentDefinition(ctx, scope, e.Type, sent)
 	case *ast.InvocationExpr:
-		noteSentInvocation(ctx, scope, e, sent)
+		return noteSentInvocation(ctx, scope, e, sent)
 	case *ast.QualifiedName, *ast.FeatureReference, *ast.FeatureChainExpr:
-		noteSentReference(ctx, scope, e, sent)
+		return noteSentReference(ctx, scope, e, sent)
 	default:
 		for _, name := range ctx.Model().SentScalarTypes(scope, e) {
 			sent[name] = true
 		}
 	}
+	return nil
 }
 
 // noteSentInvocation records what an invoked message sends: the definition
 // invoked, or a calculation's value typed by its result.
-func noteSentInvocation(ctx *Context, scope *symbols.Scope, e *ast.InvocationExpr, sent map[string]bool) {
+func noteSentInvocation(ctx *Context, scope *symbols.Scope, e *ast.InvocationExpr, sent map[string]bool) ast.Node {
 	if e.Operand != nil || e.Type == nil {
-		return
+		return nil
 	}
 	model := ctx.Model()
 	sel := model.SelectCall(scope, e, semantics.PerformsBehavior)
 	if !model.CallsCalc(sel) {
-		noteSentDefinition(ctx, scope, e.Type, sent)
-		return
+		return noteSentDefinition(ctx, scope, e.Type, sent)
 	}
 	for _, called := range selectedCalcs(sel) {
 		noteTypeNames(model.DeclaredTypes(model.ResultParameterOf(called)), sent)
 	}
+	return nil
 }
 
 // noteSentReference records what a referenced element sends: a definition by
 // name, a feature by its value's scalar type, else by its type.
-func noteSentReference(ctx *Context, scope *symbols.Scope, e ast.Node, sent map[string]bool) {
-	sym, ok := ctx.Resolver().ResolveTarget(scope, e)
-	if !ok || sym == nil {
+func noteSentReference(ctx *Context, scope *symbols.Scope, e ast.Node, sent map[string]bool) ast.Node {
+	sym := signalTarget(ctx, scope, e)
+	if sym == nil {
 		noteSentName(e, sent)
-		return
+		return nil
 	}
-	if sym = ctx.Resolver().AliasedElement(sym); isDefinition(sym) {
+	if isDefinition(sym) {
 		sent[sym.Name] = true
-		return
+		return nil
 	}
 	if scalars := ctx.Model().SentScalarTypes(scope, e); len(scalars) > 0 {
 		for _, name := range scalars {
 			sent[name] = true
 		}
-		return
+	} else {
+		noteTypeNames(ctx.Model().DeclaredTypes(sym), sent)
 	}
-	noteTypeNames(ctx.Model().DeclaredTypes(sym), sent)
+	return sentEventReference(sym, e)
 }
 
 func noteTypeNames(types []*symbols.Symbol, sent map[string]bool) {
@@ -205,17 +186,33 @@ func noteTypeNames(types []*symbols.Symbol, sent map[string]bool) {
 
 // noteSentDefinition records the definition a constructed or invoked message
 // names, through any alias, or the name as written where it names none.
-func noteSentDefinition(ctx *Context, scope *symbols.Scope, name *ast.QualifiedName, sent map[string]bool) {
+func noteSentDefinition(ctx *Context, scope *symbols.Scope, name *ast.QualifiedName, sent map[string]bool) ast.Node {
 	if name == nil {
-		return
+		return nil
 	}
-	if sym, ok := ctx.Resolver().ResolveTarget(scope, name); ok && sym != nil {
-		if sym = ctx.Resolver().AliasedElement(sym); isDefinition(sym) {
-			sent[sym.Name] = true
-			return
-		}
+	sym := signalTarget(ctx, scope, name)
+	if isDefinition(sym) {
+		sent[sym.Name] = true
+		return nil
 	}
 	noteSentName(name, sent)
+	return sentEventReference(sym, name)
+}
+
+func signalTarget(ctx *Context, scope *symbols.Scope, ref ast.Node) *symbols.Symbol {
+	sym, ok := ctx.Resolver().ResolveTarget(scope, ref)
+	if !ok || sym == nil {
+		return nil
+	}
+	return ctx.Resolver().AliasedElement(sym)
+}
+
+// Only a feature can match an event subset. A definition sends its type.
+func sentEventReference(sym *symbols.Symbol, ref ast.Node) ast.Node {
+	if sym != nil && sym.IsFeature() {
+		return ref
+	}
+	return nil
 }
 
 // isDefinition reports whether sym is a named definition, which a message is typed by.
