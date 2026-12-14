@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/Open-MBEE/OpenSysML/internal/check/passes/kit"
+	"github.com/Open-MBEE/OpenSysML/internal/ir/lower"
 	"github.com/Open-MBEE/OpenSysML/internal/semantic/suggest"
 	"github.com/Open-MBEE/OpenSysML/internal/syntax/ast"
 	"github.com/Open-MBEE/OpenSysML/internal/syntax/diag"
@@ -32,6 +34,10 @@ func (UnconsumedSignalPass) Run(ctx *Context, name string, root *ast.RootNamespa
 	if !ctx.Gathers().Has(name) {
 		local = gatherSignals(ctx, rootScope).consumed
 	}
+	hasConsumer := func(signal string) bool {
+		ctx.Resolver().ReadName(signalConsumedName(signal))
+		return consumed.Has(signal) || local[signal]
+	}
 	var diags []diag.Diagnostic
 	var candidates []string
 	sent := map[string]bool{}
@@ -45,15 +51,22 @@ func (UnconsumedSignalPass) Run(ctx *Context, name string, root *ast.RootNamespa
 		// A computed payload may have several possible types. Warn only if
 		// none of them can be consumed, and only once per send.
 		names := slices.Sorted(maps.Keys(sent))
-		if len(names) == 0 || slices.ContainsFunc(names, func(signal string) bool {
-			ctx.Resolver().ReadName(signalConsumedName(signal))
-			return consumed.Has(signal) || local[signal]
-		}) {
+		if len(names) == 0 || slices.ContainsFunc(names, hasConsumer) {
+			continue
+		}
+		message := send.Message
+		if message == nil {
+			message = lower.SendPayload(send)
+		}
+		if path := lower.FeaturePath(message); path != "" && hasConsumer(eventPrefix+path) {
 			continue
 		}
 		if candidates == nil {
 			ctx.Resolver().ReadName(signalAnyConsumedName)
 			candidates = signalCandidates(consumed, local)
+			candidates = slices.DeleteFunc(candidates, func(name string) bool {
+				return strings.HasPrefix(name, eventPrefix)
+			})
 		}
 		payload := suggest.OrList(names)
 		msg := fmt.Sprintf("no `accept` or `when` trigger in the model consumes the signal %s sent here", payload)
@@ -70,6 +83,15 @@ func (UnconsumedSignalPass) Run(ctx *Context, name string, root *ast.RootNamespa
 		})
 	}
 	return diags
+}
+
+// An event subset matches a feature path, not every message of its type.
+const eventPrefix = "\x00event/"
+
+func noteAcceptedEvent(target ast.Node, consumed map[string]bool) {
+	if path := lower.FeaturePath(target); path != "" {
+		consumed[eventPrefix+path] = true
+	}
 }
 
 // noteConsumedSignals reads the payload, never the port named by via.
@@ -92,12 +114,12 @@ func noteConsumedSignals(ctx *Context, at kit.ScopedNode, consumed map[string]bo
 			case ast.RelTyping:
 				noteSentDefinition(ctx, at.Scope, ast.AsQualifiedName(rel.Target), consumed)
 			case ast.RelSubsets, ast.RelRedefines, ast.RelSpecializes, ast.RelReferences:
-				noteSentName(rel.Target, consumed)
+				noteAcceptedEvent(rel.Target, consumed)
 			}
 		}
 	case *ast.AcceptEvent:
 		noteSentDefinition(ctx, at.Scope, n.SignalType, consumed)
-		noteSentName(n.Subsets, consumed)
+		noteAcceptedEvent(n.Subsets, consumed)
 	case *ast.AcceptActionUsage:
 		noteSentDefinition(ctx, at.Scope, n.ParamType, consumed)
 	}

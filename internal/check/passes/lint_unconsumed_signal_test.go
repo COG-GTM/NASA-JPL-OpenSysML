@@ -31,6 +31,30 @@ func TestUnconsumedSignalLintConsumers(t *testing.T) {
 	}
 }
 
+func TestUnconsumedSignalLintEventReferences(t *testing.T) {
+	const src = `package P {
+		item def Ping;
+		part def Unit { item alert : Ping; }
+		action controller {
+			item shutDown : Ping;
+			part left : Unit; part right : Unit;
+			action emit {
+				send shutDown to stop;
+				send right.alert to interrupt;
+				send left.alert to interrupt;
+				send new Ping() to interrupt;
+			}
+			action stop accept :> shutDown;
+			action interrupt accept :> right.alert;
+		}
+	}`
+	wantLints(t, src, CodeUnconsumedSignal, []string{"Ping"}, []string{"Ping"})
+	got := lintDiags(t, src, CodeUnconsumedSignal, diag.ConformanceDefault)
+	if got[0].Span.Offset != strings.Index(src, "send left") || got[1].Span.Offset != strings.Index(src, "send new") {
+		t.Fatalf("only left.alert and new Ping() lack a consumer, got %+v", got)
+	}
+}
+
 func TestUnconsumedSignalLintEachSend(t *testing.T) {
 	const src = `package P {
 		attribute def Ping; attribute def Pnig;
